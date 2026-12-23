@@ -175,6 +175,23 @@ async function update({ id, userId, title, content, tags }) {
   }
 }
 
+async function updateSummary(id, userId, summary) {
+  const result = await pool.query(
+    `UPDATE notes
+     SET summary = $1,
+         updated_at = now()
+     WHERE id = $2 AND user_id = $3
+     RETURNING id`,
+    [summary, id, userId],
+  );
+
+  if (result.rowCount === 0) {
+    return null;
+  }
+
+  return fetchNoteWithTags(pool, id, userId);
+}
+
 async function remove(id, userId) {
   const result = await pool.query(
     'DELETE FROM notes WHERE id = $1 AND user_id = $2 RETURNING id',
@@ -188,5 +205,6 @@ module.exports = {
   findByIdAndUser,
   create,
   update,
+  updateSummary,
   remove,
 };

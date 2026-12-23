@@ -4,6 +4,7 @@ const dotenv = require('dotenv');
 dotenv.config();
 
 const VALID_NODE_ENVS = ['development', 'test', 'production'];
+const VALID_AI_PROVIDERS = ['mock', 'openai'];
 
 function requireEnv(name) {
   const value = process.env[name];
@@ -27,6 +28,9 @@ if (!VALID_NODE_ENVS.includes(nodeEnv)) {
 }
 
 const aiProvider = (process.env.AI_PROVIDER || 'mock').trim().toLowerCase();
+if (!VALID_AI_PROVIDERS.includes(aiProvider)) {
+  throw new Error(`Invalid AI_PROVIDER: "${aiProvider}". Expected one of: ${VALID_AI_PROVIDERS.join(', ')}.`);
+}
 
 // Require only the database URL for the active environment so production does not need TEST_DATABASE_URL
 const databaseUrl = nodeEnv === 'test'

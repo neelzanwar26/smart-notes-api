@@ -1,4 +1,5 @@
 const notesRepository = require('../repositories/notes.repository');
+const summarizerService = require('./summarizer.service');
 const AppError = require('../utils/AppError');
 
 async function listNotes(userId, query) {
@@ -44,6 +45,23 @@ async function updateNote(userId, noteId, { title, content, tags }) {
   return updatedNote;
 }
 
+async function summarizeNote(userId, noteId) {
+  const note = await notesRepository.findByIdAndUser(noteId, userId);
+  if (!note) {
+    throw new AppError(404, 'NOT_FOUND', 'Note not found');
+  }
+
+  const sourceText = note.content.trim() || note.title.trim();
+  const summary = await summarizerService.summarize(sourceText);
+
+  const updatedNote = await notesRepository.updateSummary(noteId, userId, summary);
+  if (!updatedNote) {
+    throw new AppError(404, 'NOT_FOUND', 'Note not found');
+  }
+
+  return updatedNote;
+}
+
 async function deleteNote(userId, noteId) {
   const deleted = await notesRepository.remove(noteId, userId);
   if (!deleted) {
@@ -56,5 +74,6 @@ module.exports = {
   getNote,
   createNote,
   updateNote,
+  summarizeNote,
   deleteNote,
 };

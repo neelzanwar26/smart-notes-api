@@ -23,6 +23,7 @@ router.patch(
   validate(updateNoteSchema),
   notesController.update,
 );
+router.post('/:id/summarize', validate(noteIdParamSchema, 'params'), notesController.summarize);
 router.delete('/:id', validate(noteIdParamSchema, 'params'), notesController.remove);
 
 module.exports = router;

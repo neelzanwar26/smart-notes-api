@@ -169,3 +169,26 @@ One note can have many tags, and one tag can belong to many notes—a **many-to-
 
 3. **Does CORS protect my API from `curl` or Postman attacks?**
    - No. CORS is enforced only by **web browsers** to stop malicious websites from reading your API responses with a victim's browser. It does not block direct HTTP clients like `curl`—authentication (`requireAuth`), validation, and rate limiting handle those.
+
+---
+
+## Phase 6: Summarizer Service
+
+### What was built and why
+- **Provider abstraction (`src/services/summarizer.service.js`):** Exposes a single function, `summarize(text)`, and chooses an implementation based on `AI_PROVIDER` from `env.js`:
+  - `mock` (default): deterministically extracts the first sentence (whitespace-normalized, capped at 150 characters with `...`). Lets local dev and automated tests run fast, offline, and free.
+  - `openai`: calls OpenAI's official Chat Completions endpoint (`POST https://api.openai.com/v1/chat/completions`) using Node's built-in `fetch`, reading `AI_API_KEY` and `AI_MODEL` strictly from environment variables (nothing hardcoded).
+- **Fail-fast config (`src/config/env.js`):** Validates `AI_PROVIDER` is either `mock` or `openai`, and requires `AI_API_KEY` and `AI_MODEL` when `openai` is selected.
+- **Timeout & `502 Bad Gateway`:** Uses `AbortSignal.timeout(10_000)` so a hung upstream API cannot exhaust server resources. Network errors, timeouts, non-2xx responses, invalid JSON, and empty completions all map to `AppError(502, 'AI_PROVIDER_ERROR', 'Failed to generate summary')`—never leaking keys, raw provider error payloads, or note content.
+- **Endpoint (`POST /api/v1/notes/:id/summarize`):** Protected by `requireAuth`, validates `:id`, enforces ownership (`404` for other users' notes), summarizes `content` (falling back to `title` if `content` is empty), persists the summary with `updateSummary`, and returns `200 { data: note }`.
+
+### Interview questions & short answers
+
+1. **Why return `502 Bad Gateway` instead of `500 Internal Server Error` when the AI API fails?**
+   - `500` means *our* server hit an unexpected bug. `502 Bad Gateway` specifically tells clients and monitoring tools that an *upstream dependency* we called failed or timed out.
+
+2. **Why put `summarize(text)` behind a provider switch (`mock` vs `openai`)?**
+   - It decouples business logic (`notes.service.js`) from any specific vendor (the **Adapter/Strategy pattern**). Tests stay fast and deterministic on `mock`, and swapping to Anthropic or a local model later only changes `summarizer.service.js`.
+
+3. **Why is a timeout (`AbortSignal.timeout`) mandatory when calling external HTTP APIs?**
+   - Without a timeout, a slow or stalled third-party server leaves Node requests hanging indefinitely, holding sockets and memory until your API becomes unresponsive (**cascading failure**).

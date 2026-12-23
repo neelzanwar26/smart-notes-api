@@ -24,6 +24,11 @@ async function update(req, res) {
   return res.status(200).json({ data: note });
 }
 
+async function summarize(req, res) {
+  const note = await notesService.summarizeNote(req.user.id, req.validated.params.id);
+  return res.status(200).json({ data: note });
+}
+
 async function remove(req, res) {
   await notesService.deleteNote(req.user.id, req.validated.params.id);
   return res.status(204).send();
@@ -34,5 +39,6 @@ module.exports = {
   getOne,
   create,
   update,
+  summarize,
   remove,
 };
