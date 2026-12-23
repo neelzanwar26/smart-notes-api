@@ -192,3 +192,28 @@ One note can have many tags, and one tag can belong to many notes—a **many-to-
 
 3. **Why is a timeout (`AbortSignal.timeout`) mandatory when calling external HTTP APIs?**
    - Without a timeout, a slow or stalled third-party server leaves Node requests hanging indefinitely, holding sockets and memory until your API becomes unresponsive (**cascading failure**).
+
+---
+
+## Phase 7: Automated Tests
+
+### What was built and why
+- **Test setup helper (`tests/setup.js`):** Forces `NODE_ENV=test` and `AI_PROVIDER=mock` before importing `env`/`pool`, so tests always target `TEST_DATABASE_URL` and never accidentally touch production data or call a paid AI API. Provides `prepareDatabase()` (runs idempotent migrations), `resetDatabase()` (`TRUNCATE ... RESTART IDENTITY CASCADE` between tests), and `closeDatabase()` (`pool.end()` so Jest exits cleanly without open handles).
+- **Auth integration tests (`tests/auth.test.js`):** Tests `/health`, registration success + email normalization + no `password_hash`, duplicate email (`409`), short password / invalid email (`400`), login success, identical `401` message for wrong email vs wrong password, and `/auth/me` with valid/missing/invalid tokens.
+- **Notes integration tests (`tests/notes.test.js`):** Tests `401` without token, full CRUD with normalized/deduplicated tags, partial `PATCH` behavior (omitted tags preserved, array replaced, `[]` cleared), ownership enforcement (`404` for User B on read/update/delete/summarize), validation errors (`400`), pagination `meta`, `ILIKE` search with literal `%` escaping, tag filtering (keeping all tags on matched notes), and `POST /notes/:id/summarize` with the `mock` provider.
+- **Why `--runInBand`:** Integration tests share one real Postgres test database and truncate tables between tests. Running suites sequentially prevents two test files from wiping each other's rows mid-test.
+
+### Integration tests vs. unit tests (plain English)
+- **Unit tests** test **one small function in isolation** (for example, `mockSummarize(text)` or a password helper), mocking out databases and network calls. They run in milliseconds and pinpoint exactly which line of logic broke.
+- **Integration tests** test **how multiple layers work together**—here, Supertest sends real HTTP requests through Express middleware, Zod validation, JWT auth, controllers, services, repositories, and a real PostgreSQL test database. They are slightly slower than unit tests, but they catch real bugs that mocks miss (SQL syntax errors, missing foreign-key constraints, Express 5 middleware quirks, transaction bugs).
+
+### Interview questions & short answers
+
+1. **Why do you run integration tests against a real PostgreSQL test database instead of mocking `pg`?**
+   - Mocking `pg` only proves your code called a fake function—it would miss SQL syntax mistakes, wrong column names, broken `UNIQUE` constraints, and transaction rollback bugs. Testing against a real Postgres test DB verifies the actual queries end to end.
+
+2. **Why is `--runInBand` used in the `npm test` script?**
+   - Jest normally runs test files in parallel workers. Because our integration tests share one `smart_notes_test` database and `TRUNCATE` tables between tests, parallel execution would cause race conditions where one file deletes rows another file just inserted.
+
+3. **Why does `app.js` export `app` separately from `server.js` calling `app.listen()`?**
+   - Supertest accepts the Express app object directly and handles ephemeral HTTP requests internally. Importing `server.js` would bind port 3000, clash across runs, and keep Jest hanging after tests finish.
