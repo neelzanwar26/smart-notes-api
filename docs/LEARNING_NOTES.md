@@ -217,3 +217,23 @@ One note can have many tags, and one tag can belong to many notes—a **many-to-
 
 3. **Why does `app.js` export `app` separately from `server.js` calling `app.listen()`?**
    - Supertest accepts the Express app object directly and handles ephemeral HTTP requests internally. Importing `server.js` would bind port 3000, clash across runs, and keep Jest hanging after tests finish.
+
+---
+
+## Phase 8: Shipping & Deployment
+
+### What was built and why
+- **Containerization (`Dockerfile`, `.dockerignore`):** Uses the lightweight `node:20-alpine` image, copies `package.json` and `package-lock.json` before `src/` so Docker caches `npm ci --omit=dev` across code changes, excludes secrets/tests/docs via `.dockerignore`, and runs as the non-root `node` user.
+- **API reference (`docs/API.md`):** Documents every endpoint, auth requirement, validation rule, response envelope, error code, and copy-paste `curl` example.
+- **README (`README.md`):** Interview-ready overview covering tech stack, request-flow diagram, local setup, endpoints, key design decisions, Docker usage, and future improvements.
+
+### Interview questions & short answers
+
+1. **Why do you copy `package.json` and `package-lock.json` and run `npm ci --omit=dev` before `COPY src ./src` in the `Dockerfile`?**
+   - Docker caches image layers. Keeping dependency installation in its own earlier layer means editing source code in `src/` reuses the cached `node_modules` layer instead of reinstalling packages on every build. `npm ci --omit=dev` gives reproducible installs and skips dev tools like Jest and Nodemon.
+
+2. **Why add `USER node` in the `Dockerfile`?**
+   - By default containers run as `root`. Running the Node process as the non-root `node` user follows the principle of least privilege and reduces blast radius if the app is ever compromised.
+
+3. **Why does Render's free tier sometimes take ~30–60 seconds to answer the first request?**
+   - Free web services spin down when idle and cold-start on the next request. Opening `/health` a few minutes before a demo or interview warms the service up.
