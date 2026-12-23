@@ -2,6 +2,10 @@ const AppError = require('../utils/AppError');
 
 // Express identifies error-handling middleware by its 4-parameter signature
 function errorHandler(err, req, res, next) {
+  if (res.headersSent) {
+    return next(err);
+  }
+
   if (err instanceof AppError) {
     const errorBody = {
       code: err.code,
@@ -21,6 +25,16 @@ function errorHandler(err, req, res, next) {
       error: {
         code: 'INVALID_JSON',
         message: 'Request body contains invalid JSON',
+      },
+    });
+  }
+
+  // Body-parser rejects oversized payloads before routes run
+  if (err.type === 'entity.too.large' || err.status === 413) {
+    return res.status(413).json({
+      error: {
+        code: 'PAYLOAD_TOO_LARGE',
+        message: 'Request body exceeds the maximum allowed size',
       },
     });
   }

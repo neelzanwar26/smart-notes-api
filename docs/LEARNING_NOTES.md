@@ -143,3 +143,29 @@ One note can have many tags, and one tag can belong to many notes—a **many-to-
 
 3. **How do you handle a tag upsert in PostgreSQL when you need the tag's `id` back?**
    - `INSERT INTO tags (user_id, name) VALUES ($1, $2) ON CONFLICT (user_id, name) DO UPDATE SET name = EXCLUDED.name RETURNING id`. Unlike `DO NOTHING`, `DO UPDATE` guarantees Postgres always returns the row's `id` whether it was inserted or already existed.
+
+---
+
+## Phase 5: Hardening
+
+### What was built and why
+- **Security headers (`helmet`):** Sets defensive HTTP headers (such as `X-Content-Type-Options: nosniff`, `X-Frame-Options`, `Strict-Transport-Security`) and hides Express's `X-Powered-By` fingerprint header.
+- **Configurable CORS (`cors`):** Reads `CORS_ORIGIN` from `env.js`. Supports `*` in local dev or a comma-separated allowlist of exact frontend origins in production—without code changes.
+- **HTTP logging (`morgan`):** Uses compact colored `'dev'` logs locally and standard `'combined'` logs in production. Skipped in `test` mode to keep Jest output clean. Morgan never logs request bodies or `Authorization` headers, so passwords and JWTs stay out of logs.
+- **Rate limiters (`src/middleware/rateLimiters.js`):**
+  - `generalLimiter`: 100 requests per 15 minutes per IP on `/api/v1` (leaves `/health` unthrottled so hosting uptime probes never fail with `429`).
+  - `authLimiter`: 10 requests per 15 minutes per IP on `/auth/login` and `/auth/register` to slow down brute-force and credential-stuffing attacks.
+  - Custom `handler` forwards `AppError(429, 'TOO_MANY_REQUESTS', ...)` into `errorHandler` so even `429` matches the standard JSON error shape.
+  - `app.set('trust proxy', 1)` in production ensures Render's reverse proxy forwards the real client IP instead of throttling every user under one proxy IP.
+- **Consistent error handling (`src/middleware/errorHandler.js`):** Added a `res.headersSent` guard and `413 PAYLOAD_TOO_LARGE` handling to pair with `express.json({ limit: '100kb' })`. Every error (`400`, `401`, `404`, `409`, `413`, `429`, `500`, `503`) now uses `{ error: { code, message, details? } }`.
+
+### Interview questions & short answers
+
+1. **Why do you put a stricter rate limit on `/auth/login` and `/auth/register` than on the rest of the API?**
+   - Those endpoints are unauthenticated and prime targets for brute-force password guessing, credential stuffing, and spam account creation. Throttling them to 10 attempts per 15 minutes per IP sharply limits attacks without bothering normal logged-in usage.
+
+2. **Why is `app.set('trust proxy', 1)` important when deploying behind Render or Nginx?**
+   - Behind a reverse proxy, `req.ip` would otherwise be the proxy's internal IP address, meaning every user shares one rate-limit bucket and one attacker could lock out everyone. Setting `trust proxy` to `1` tells Express to trust the first proxy hop's `X-Forwarded-For` header.
+
+3. **Does CORS protect my API from `curl` or Postman attacks?**
+   - No. CORS is enforced only by **web browsers** to stop malicious websites from reading your API responses with a victim's browser. It does not block direct HTTP clients like `curl`—authentication (`requireAuth`), validation, and rate limiting handle those.

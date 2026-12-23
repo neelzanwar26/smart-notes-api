@@ -1,15 +1,41 @@
 const express = require('express');
+const helmet = require('helmet');
+const cors = require('cors');
+const morgan = require('morgan');
+const env = require('./config/env');
 const pool = require('./db/pool');
 const apiRoutes = require('./routes');
+const { generalLimiter } = require('./middleware/rateLimiters');
 const notFound = require('./middleware/notFound');
 const errorHandler = require('./middleware/errorHandler');
 
+function parseCorsOrigin(rawOrigin) {
+  if (rawOrigin === '*') {
+    return '*';
+  }
+  return rawOrigin.split(',').map((origin) => origin.trim()).filter(Boolean);
+}
+
 const app = express();
 
-// Parse incoming JSON request bodies into req.body
-app.use(express.json());
+// Behind Render's proxy, trust the first hop so rate limiters see the real client IP
+if (env.nodeEnv === 'production') {
+  app.set('trust proxy', 1);
+}
 
-// Kept outside /api/v1 so hosting platforms and uptime monitors can probe it directly
+app.use(helmet());
+app.use(cors({ origin: parseCorsOrigin(env.corsOrigin) }));
+
+// Skip HTTP request logs during automated tests to keep Jest output clean.
+// Morgan logs method/path/status/time only — never bodies or Authorization headers.
+if (env.nodeEnv !== 'test') {
+  app.use(morgan(env.nodeEnv === 'production' ? 'combined' : 'dev'));
+}
+
+// Cap JSON body size to protect memory from oversized payloads
+app.use(express.json({ limit: '100kb' }));
+
+// Kept outside /api/v1 and before rate limiting so uptime probes are never throttled
 app.get('/health', async (req, res) => {
   try {
     await pool.query('SELECT 1');
@@ -25,7 +51,7 @@ app.get('/health', async (req, res) => {
   }
 });
 
-app.use('/api/v1', apiRoutes);
+app.use('/api/v1', generalLimiter, apiRoutes);
 
 // Catch unmatched routes and centralize all error responses
 app.use(notFound);
