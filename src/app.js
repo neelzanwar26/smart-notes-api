@@ -1,5 +1,8 @@
 const express = require('express');
 const pool = require('./db/pool');
+const apiRoutes = require('./routes');
+const notFound = require('./middleware/notFound');
+const errorHandler = require('./middleware/errorHandler');
 
 const app = express();
 
@@ -21,6 +24,12 @@ app.get('/health', async (req, res) => {
     });
   }
 });
+
+app.use('/api/v1', apiRoutes);
+
+// Catch unmatched routes and centralize all error responses
+app.use(notFound);
+app.use(errorHandler);
 
 // Exported separately from server.js so tests can call Supertest without opening a port
 module.exports = app;

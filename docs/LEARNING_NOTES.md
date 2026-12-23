@@ -57,3 +57,31 @@ Opening a brand-new TCP connection and authenticating to PostgreSQL for every HT
 
 3. **Why do foreign keys use `ON DELETE CASCADE` in `001_init.sql`?**
    - Deleting a user automatically removes their notes, tags, and `note_tags` rows (and deleting a note removes its `note_tags` links), preventing orphaned rows and maintaining referential integrity inside the database itself.
+
+---
+
+## Phase 2: Authentication
+
+### What was built and why
+- **Error handling (`src/utils/AppError.js`, `src/middleware/notFound.js`, `src/middleware/errorHandler.js`):** Every known failure throws an `AppError(statusCode, code, message, details)`. Express 5 automatically forwards rejected promises from `async` route handlers to `errorHandler`, so controllers do not need repetitive `try/catch` blocks. Unknown errors return a generic `500` while logging details server-side, and malformed JSON bodies return a clean `400 INVALID_JSON`.
+- **Zod validation (`src/middleware/validate.js`, `src/validators/auth.schemas.js`):** Validates request bodies before controllers run, returning `{ error: { code: "VALIDATION_ERROR", message, details } }`. Emails are trimmed and lowercased so `User@Example.com` and `user@example.com` map to the same account. Parsed values are stored on `req.validated` because `req.query` is read-only in Express 5.
+- **Auth layers (`users.repository.js` -> `auth.service.js` -> `auth.controller.js` -> `auth.routes.js`):**
+  - `POST /api/v1/auth/register` checks for duplicate email, hashes the password with `bcryptjs` (10 rounds), handles Postgres unique violation `23505` for race conditions, and returns `201 { data: { id, email } }` (never `password_hash`).
+  - `POST /api/v1/auth/login` returns the exact same `401` message (`"Invalid email or password"`) whether the email does not exist or the password is wrong, preventing attackers from enumerating valid accounts.
+  - `GET /api/v1/auth/me` is protected by `requireAuth` and returns the authenticated user's profile without `password_hash`.
+- **Auth middleware (`src/middleware/requireAuth.js`):** Reads `Authorization: Bearer <token>`, verifies the signature and expiry using `JWT_SECRET`, checks that `userId` is an integer, and attaches `req.user = { id }`. Any missing, invalid, or expired token returns `401` without logging the token.
+
+### How `bcrypt` and `JWT` work (plain English)
+- **`bcrypt` (password hashing):** Storing plain-text passwords means a single database leak exposes every user. `bcrypt` scrambles a password with a **one-way** hash (you can never reverse it back to the original password). It also adds a random **salt** per user so identical passwords produce different hashes, and it is intentionally **slow** (controlled by `SALT_ROUNDS = 10`) so brute-force guessing is expensive. At login, `bcrypt.compare` hashes the incoming password with the stored salt and checks if the two hashes match.
+- **`JWT` (JSON Web Token):** After proving who you are at login, the server signs a compact token containing `{ userId }` (plus `iat`/`exp` timestamps) using `JWT_SECRET`. The token has three Base64URL-encoded parts: `header.payload.signature`. **Anyone can decode and read the payload—it is signed, not encrypted**—so we never put passwords or sensitive data inside it. On future requests, the client sends `Authorization: Bearer <token>`, and `jwt.verify` confirms the signature was created with our secret and has not expired—without hitting a session table in the database.
+
+### Interview questions & short answers
+
+1. **Why do you return the same error message for wrong email and wrong password on login?**
+   - To prevent **user enumeration**. If wrong email returned `"User not found"` and wrong password returned `"Wrong password"`, an attacker could quickly discover which email addresses have accounts.
+
+2. **Is a JWT encrypted? Can a user read what is inside it?**
+   - No—by default a JWT is **signed**, not encrypted. Anyone with the token can Base64-decode the payload, which is why we only store `{ userId }` in it and never store secrets or personal data. The signature only proves the server issued it and nobody tampered with it.
+
+3. **Why did you also catch PostgreSQL error code `23505` when `register` already calls `findByEmail`?**
+   - Two simultaneous signup requests with the same email can both pass `findByEmail` before either inserts (**race condition / TOCTOU**). The `UNIQUE` constraint on `users.email` is the real source of truth, and catching `23505` turns that rare database error into a clean `409 EMAIL_EXISTS`.
