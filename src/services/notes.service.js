@@ -1,8 +1,20 @@
 const notesRepository = require('../repositories/notes.repository');
 const AppError = require('../utils/AppError');
 
-async function listNotes(userId) {
-  return notesRepository.findAllByUser(userId);
+async function listNotes(userId, query) {
+  const { search, tag, page, limit } = query;
+  const { notes, total } = await notesRepository.findAllByUser({
+    userId,
+    search,
+    tag,
+    page,
+    limit,
+  });
+
+  return {
+    notes,
+    meta: { page, limit, total },
+  };
 }
 
 async function getNote(userId, noteId) {
@@ -14,16 +26,17 @@ async function getNote(userId, noteId) {
   return note;
 }
 
-async function createNote(userId, { title, content }) {
-  return notesRepository.create({ userId, title, content });
+async function createNote(userId, { title, content, tags }) {
+  return notesRepository.create({ userId, title, content, tags });
 }
 
-async function updateNote(userId, noteId, { title, content }) {
+async function updateNote(userId, noteId, { title, content, tags }) {
   const updatedNote = await notesRepository.update({
     id: noteId,
     userId,
     title,
     content,
+    tags,
   });
   if (!updatedNote) {
     throw new AppError(404, 'NOT_FOUND', 'Note not found');

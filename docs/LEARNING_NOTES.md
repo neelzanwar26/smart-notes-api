@@ -107,3 +107,39 @@ Opening a brand-new TCP connection and authenticating to PostgreSQL for every HT
 
 3. **How does `PATCH` differ from `PUT`, and why does `COALESCE($1, title)` fit `PATCH` well?**
    - `PATCH` applies a partial update (only the fields sent), while `PUT` replaces the entire resource. Passing `null` for omitted fields into `COALESCE($1, title)` lets Postgres keep the existing value without concatenating dynamic SQL strings.
+
+---
+
+## Phase 4: Tags, Search & Pagination
+
+### What was built and why
+- **Tag normalization (`src/validators/notes.schemas.js`):** Tags are trimmed, lowercased, capped (max 50 chars each, max 20 tags per note), and deduplicated before reaching the database so `["Work", " work "]` becomes `["work"]`. On `PATCH`, omitting `tags` leaves existing tags untouched, while sending `tags: []` clears them.
+- **Transactional tag upsert (`src/repositories/notes.repository.js`):** Creating or updating a note with tags borrows one client from the pool (`pool.connect()`), wraps the note write + `DELETE FROM note_tags` + tag upserts + `INSERT INTO note_tags` inside `BEGIN`/`COMMIT` (with `ROLLBACK` on failure), and always calls `client.release()` in `finally`.
+- **Upsert trick (`ON CONFLICT ... DO UPDATE`):** In Postgres, `ON CONFLICT (user_id, name) DO NOTHING RETURNING id` returns zero rows when the tag already exists. Using `DO UPDATE SET name = EXCLUDED.name RETURNING id` atomically returns the tag ID whether the tag is new or already existed.
+- **Search (`ILIKE` + escaping):** Searches `title` or `content` case-insensitively with parameterized values (`$n`). Special wildcard characters (`\`, `%`, `_`) are escaped so searching for `100%` matches literally instead of matching everything.
+- **Tag filter (`EXISTS` subquery):** Filters notes having the requested tag without turning the main `LEFT JOIN` into an `INNER JOIN`—so matching notes still return **all** of their tags, and `COUNT(*)` is never inflated by duplicate joined rows.
+- **Pagination (`page`, `limit`, `meta.total`):** Defaults to `page=1`, `limit=10` (max `50`). Uses `OFFSET = (page - 1) * limit` and returns `{ data: notes, meta: { page, limit, total } }`.
+
+### What is a database transaction? (plain English)
+A **transaction** groups multiple SQL statements into one **all-or-nothing** unit of work:
+- Either **every** statement succeeds and is permanently saved (`COMMIT`),
+- Or if **any** statement fails, Postgres undoes everything done since `BEGIN` (`ROLLBACK`).
+
+When creating a note with tags `["work", "urgent"]`, we insert the note, insert any missing tags, and link them in `note_tags`. Without a transaction, a crash halfway through could leave a note with only half its tags or no tags at all. With a transaction, the database never exposes a half-finished state.
+
+### Why does the `note_tags` join table exist? (plain English)
+One note can have many tags, and one tag can belong to many notes—a **many-to-many** relationship. In relational databases, storing a comma-separated string like `"work,urgent"` in the `notes` table makes searching, updating, renaming, and indexing tags clumsy and error-prone. Instead, we split it into:
+- `notes` (one row per note)
+- `tags` (one row per unique `(user_id, name)`)
+- `note_tags` (one row per `(note_id, tag_id)` pair, with a composite primary key that blocks duplicate links)
+
+### Interview questions & short answers
+
+1. **What does ACID mean for a database transaction, and which property matters most when saving a note and its tags?**
+   - **A**tomicity (all-or-nothing), **C**onsistency (constraints always hold), **I**solation (concurrent transactions don't corrupt each other), **D**urability (committed data survives crashes). **Atomicity** ensures a note and its tags are saved together or not at all.
+
+2. **Why did you use `EXISTS (...)` to filter by tag instead of changing the `LEFT JOIN` to an `INNER JOIN`?**
+   - An `INNER JOIN` on the main query would hide the note's *other* tags (filtering by `tag=work` on a note tagged `["work", "backend"]` would only return `["work"]`) and can duplicate rows during pagination/counting. `EXISTS` cleanly filters notes while keeping all tags intact and `total` accurate.
+
+3. **How do you handle a tag upsert in PostgreSQL when you need the tag's `id` back?**
+   - `INSERT INTO tags (user_id, name) VALUES ($1, $2) ON CONFLICT (user_id, name) DO UPDATE SET name = EXCLUDED.name RETURNING id`. Unlike `DO NOTHING`, `DO UPDATE` guarantees Postgres always returns the row's `id` whether it was inserted or already existed.

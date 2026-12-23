@@ -1,8 +1,8 @@
 const notesService = require('../services/notes.service');
 
 async function list(req, res) {
-  const notes = await notesService.listNotes(req.user.id);
-  return res.status(200).json({ data: notes });
+  const { notes, meta } = await notesService.listNotes(req.user.id, req.validated.query);
+  return res.status(200).json({ data: notes, meta });
 }
 
 async function getOne(req, res) {
