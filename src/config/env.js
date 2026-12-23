@@ -1,0 +1,56 @@
+const dotenv = require('dotenv');
+
+// Load .env without overriding values already set by the host environment (e.g. Render, CI)
+dotenv.config();
+
+const VALID_NODE_ENVS = ['development', 'test', 'production'];
+
+function requireEnv(name) {
+  const value = process.env[name];
+  if (!value || value.trim() === '') {
+    throw new Error(`Missing required environment variable: ${name}`);
+  }
+  return value.trim();
+}
+
+function parsePort(rawPort) {
+  const port = Number(rawPort);
+  if (!Number.isInteger(port) || port < 1 || port > 65535) {
+    throw new Error(`Invalid PORT value: "${rawPort}". Expected an integer between 1 and 65535.`);
+  }
+  return port;
+}
+
+const nodeEnv = (process.env.NODE_ENV || 'development').trim();
+if (!VALID_NODE_ENVS.includes(nodeEnv)) {
+  throw new Error(`Invalid NODE_ENV: "${nodeEnv}". Expected one of: ${VALID_NODE_ENVS.join(', ')}.`);
+}
+
+const aiProvider = (process.env.AI_PROVIDER || 'mock').trim().toLowerCase();
+
+// Require only the database URL for the active environment so production does not need TEST_DATABASE_URL
+const databaseUrl = nodeEnv === 'test'
+  ? requireEnv('TEST_DATABASE_URL')
+  : requireEnv('DATABASE_URL');
+
+const aiApiKey = aiProvider === 'mock'
+  ? (process.env.AI_API_KEY || '').trim()
+  : requireEnv('AI_API_KEY');
+
+const aiModel = aiProvider === 'mock'
+  ? (process.env.AI_MODEL || '').trim()
+  : requireEnv('AI_MODEL');
+
+const env = {
+  nodeEnv,
+  port: parsePort(process.env.PORT || '3000'),
+  databaseUrl,
+  jwtSecret: requireEnv('JWT_SECRET'),
+  jwtExpiresIn: (process.env.JWT_EXPIRES_IN || '1h').trim(),
+  corsOrigin: (process.env.CORS_ORIGIN || '*').trim(),
+  aiProvider,
+  aiApiKey,
+  aiModel,
+};
+
+module.exports = env;
