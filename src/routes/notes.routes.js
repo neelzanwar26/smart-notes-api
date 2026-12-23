@@ -1,0 +1,27 @@
+const express = require('express');
+const notesController = require('../controllers/notes.controller');
+const requireAuth = require('../middleware/requireAuth');
+const validate = require('../middleware/validate');
+const {
+  noteIdParamSchema,
+  createNoteSchema,
+  updateNoteSchema,
+} = require('../validators/notes.schemas');
+
+const router = express.Router();
+
+// Every notes route requires a valid JWT
+router.use(requireAuth);
+
+router.get('/', notesController.list);
+router.post('/', validate(createNoteSchema), notesController.create);
+router.get('/:id', validate(noteIdParamSchema, 'params'), notesController.getOne);
+router.patch(
+  '/:id',
+  validate(noteIdParamSchema, 'params'),
+  validate(updateNoteSchema),
+  notesController.update,
+);
+router.delete('/:id', validate(noteIdParamSchema, 'params'), notesController.remove);
+
+module.exports = router;

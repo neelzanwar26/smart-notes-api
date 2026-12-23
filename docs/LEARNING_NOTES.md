@@ -85,3 +85,25 @@ Opening a brand-new TCP connection and authenticating to PostgreSQL for every HT
 
 3. **Why did you also catch PostgreSQL error code `23505` when `register` already calls `findByEmail`?**
    - Two simultaneous signup requests with the same email can both pass `findByEmail` before either inserts (**race condition / TOCTOU**). The `UNIQUE` constraint on `users.email` is the real source of truth, and catching `23505` turns that rare database error into a clean `409 EMAIL_EXISTS`.
+
+---
+
+## Phase 3: Notes CRUD
+
+### What was built and why
+- **Validation (`src/validators/notes.schemas.js`):** Validates `:id` params as positive integers using a strict digit regex (rejecting values like `abc`, `0`, `-1`, or `1e2`), validates `title` (required, trimmed, max 200 chars) and `content` (optional, default `''`, max 50,000 chars), and requires at least one field on `PATCH`.
+- **Ownership at the SQL layer (`src/repositories/notes.repository.js`):** Every query filters by `user_id` (`WHERE user_id = $1` or `WHERE id = $1 AND user_id = $2`). Even if a caller guesses another user's note ID, Postgres returns zero rows.
+- **Partial updates with `COALESCE`:** `UPDATE notes SET title = COALESCE($1, title), content = COALESCE($2, content), updated_at = now()` updates only the fields provided (omitted fields are passed as `null` so Postgres keeps the existing value), while still letting a user intentionally clear `content` to `""`. This avoids dynamic SQL string building.
+- **404 instead of 403 (`src/services/notes.service.js`):** When a query returns no row—whether the note does not exist or belongs to someone else—the service throws `AppError(404, 'NOT_FOUND', 'Note not found')` so attackers cannot probe which IDs exist.
+- **Router-level auth (`src/routes/notes.routes.js`):** `router.use(requireAuth)` protects all five CRUD endpoints in one line. `DELETE` returns `204 No Content` with an empty body, matching REST conventions.
+
+### Interview questions & short answers
+
+1. **Why do you return `404 Not Found` instead of `403 Forbidden` when user B requests user A's note?**
+   - Returning `403` confirms that a note with that ID exists in the system (**IDOR / information disclosure**). Returning `404` makes missing notes and other users' notes indistinguishable.
+
+2. **Why enforce `WHERE user_id = $2` in the SQL query instead of fetching by `id` first and checking `if (note.user_id !== userId)` in JavaScript?**
+   - Enforcing ownership inside the SQL query is **defense in depth** and avoids a race condition or accidental leak—a single atomic query handles both lookup and authorization, and works identically for `SELECT`, `UPDATE`, and `DELETE`.
+
+3. **How does `PATCH` differ from `PUT`, and why does `COALESCE($1, title)` fit `PATCH` well?**
+   - `PATCH` applies a partial update (only the fields sent), while `PUT` replaces the entire resource. Passing `null` for omitted fields into `COALESCE($1, title)` lets Postgres keep the existing value without concatenating dynamic SQL strings.
