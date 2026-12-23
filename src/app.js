@@ -1,3 +1,4 @@
+const path = require('path');
 const express = require('express');
 const helmet = require('helmet');
 const cors = require('cors');
@@ -50,6 +51,9 @@ app.get('/health', async (req, res) => {
     });
   }
 });
+
+// Serve the interactive web UI before API rate limiters so static assets never burn API quota
+app.use(express.static(path.join(__dirname, '..', 'public')));
 
 app.use('/api/v1', generalLimiter, apiRoutes);
 

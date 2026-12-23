@@ -1,0 +1,230 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Smart Notes</title>
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <!-- Auth Screen -->
+  <section id="auth-view" class="auth-screen" hidden>
+    <div class="auth-card">
+      <div class="auth-brand">
+        <div class="brand-mark" aria-hidden="true">SN</div>
+        <div>
+          <h1>Smart Notes</h1>
+          <p class="muted">Private notes with tags, search &amp; AI summaries</p>
+        </div>
+      </div>
+
+      <div class="auth-tabs" role="tablist" aria-label="Authentication mode">
+        <button id="tab-login" class="auth-tab active" type="button" role="tab" aria-selected="true">Log in</button>
+        <button id="tab-register" class="auth-tab" type="button" role="tab" aria-selected="false">Create account</button>
+      </div>
+
+      <div id="auth-error" class="alert alert-error" role="alert" hidden></div>
+
+      <form id="auth-form" novalidate>
+        <div class="field">
+          <label for="auth-email">Email</label>
+          <input
+            id="auth-email"
+            name="email"
+            type="email"
+            autocomplete="email"
+            placeholder="alice@example.com"
+            required
+          />
+          <p id="auth-email-error" class="field-error" hidden></p>
+        </div>
+
+        <div class="field">
+          <label for="auth-password">Password</label>
+          <div class="password-wrap">
+            <input
+              id="auth-password"
+              name="password"
+              type="password"
+              autocomplete="current-password"
+              placeholder="At least 8 characters"
+              required
+            />
+            <button id="toggle-password" class="icon-btn" type="button" aria-label="Show password">Show</button>
+          </div>
+          <p id="auth-password-error" class="field-error" hidden></p>
+        </div>
+
+        <button id="auth-submit" class="btn btn-primary btn-block" type="submit">Log in</button>
+      </form>
+
+      <div class="auth-footer">
+        <span id="auth-health" class="status-pill status-pending">
+          <span class="status-dot"></span>
+          <span>Checking database…</span>
+        </span>
+      </div>
+    </div>
+  </section>
+
+  <!-- Main Workspace -->
+  <div id="app-view" class="app-shell" hidden>
+    <header class="topbar">
+      <div class="topbar-left">
+        <div class="brand-mark brand-mark-sm" aria-hidden="true">SN</div>
+        <span class="brand-name">Smart Notes</span>
+        <span id="app-health" class="status-pill status-pending" title="Live /health database check">
+          <span class="status-dot"></span>
+          <span>Checking…</span>
+        </span>
+      </div>
+
+      <div class="topbar-right">
+        <span id="user-email" class="user-pill"></span>
+        <button id="new-note-btn" class="btn btn-primary btn-sm" type="button">+ New note</button>
+        <button id="theme-toggle" class="btn btn-ghost btn-sm" type="button" aria-label="Toggle theme">Dark</button>
+        <button id="logout-btn" class="btn btn-ghost btn-sm" type="button">Log out</button>
+      </div>
+    </header>
+
+    <main class="workspace">
+      <!-- Sidebar: Search, Tag Filters, List, Pagination -->
+      <aside class="sidebar">
+        <div class="sidebar-controls">
+          <div class="search-wrap">
+            <input
+              id="search-input"
+              type="search"
+              placeholder="Search title or content…"
+              aria-label="Search notes"
+            />
+            <button id="clear-search-btn" class="clear-btn" type="button" aria-label="Clear search" hidden>×</button>
+          </div>
+
+          <div class="filter-row">
+            <label for="tag-filter-input" class="sr-only">Filter by tag</label>
+            <input
+              id="tag-filter-input"
+              type="text"
+              placeholder="Filter tag…"
+              aria-label="Filter by tag"
+            />
+            <select id="limit-select" aria-label="Notes per page">
+              <option value="5">5 / page</option>
+              <option value="10" selected>10 / page</option>
+              <option value="20">20 / page</option>
+              <option value="50">50 / page</option>
+            </select>
+          </div>
+
+          <div id="active-filter-bar" class="active-filter-bar" hidden>
+            <span id="active-filter-label" class="filter-chip"></span>
+            <button id="clear-filters-btn" class="link-btn" type="button">Clear all</button>
+          </div>
+
+          <div id="quick-tags" class="quick-tags" aria-label="Tags in current list"></div>
+        </div>
+
+        <div id="notes-list" class="notes-list" role="list" aria-label="Your notes"></div>
+
+        <div class="pagination">
+          <button id="prev-page-btn" class="btn btn-ghost btn-sm" type="button">Prev</button>
+          <span id="page-info" class="muted small">Page 1 of 1</span>
+          <button id="next-page-btn" class="btn btn-ghost btn-sm" type="button">Next</button>
+        </div>
+      </aside>
+
+      <!-- Editor Pane -->
+      <section class="editor-pane">
+        <div id="editor-empty" class="editor-empty">
+          <div class="empty-icon" aria-hidden="true">📝</div>
+          <h2>Select a note or create a new one</h2>
+          <p class="muted">Notes are stored securely in PostgreSQL, scoped to your account, with transactional tags and AI summaries.</p>
+          <button id="empty-new-btn" class="btn btn-primary" type="button">Create your first note</button>
+        </div>
+
+        <form id="note-form" class="note-editor" novalidate hidden>
+          <div class="editor-header">
+            <div class="editor-meta">
+              <span id="editor-mode-badge" class="mode-badge">New note</span>
+              <span id="editor-dirty" class="dirty-dot" hidden>Unsaved changes</span>
+              <span id="editor-timestamps" class="muted small"></span>
+            </div>
+
+            <div class="editor-actions">
+              <button id="summarize-btn" class="btn btn-secondary btn-sm" type="button">Summarize</button>
+              <button id="delete-btn" class="btn btn-danger-ghost btn-sm" type="button" hidden>Delete</button>
+              <button id="save-btn" class="btn btn-primary btn-sm" type="submit">Save note</button>
+            </div>
+          </div>
+
+          <div id="editor-error" class="alert alert-error" role="alert" hidden></div>
+
+          <div class="editor-body">
+            <input
+              id="note-title"
+              class="title-input"
+              type="text"
+              maxlength="200"
+              placeholder="Note title…"
+              aria-label="Note title"
+              required
+            />
+
+            <div class="tags-editor">
+              <span class="tags-label">Tags</span>
+              <div id="note-tags-list" class="tags-chips"></div>
+              <input
+                id="tag-add-input"
+                type="text"
+                maxlength="50"
+                placeholder="Add tag + Enter"
+                aria-label="Add a tag"
+              />
+            </div>
+
+            <div id="summary-card" class="summary-card" hidden>
+              <div class="summary-header">
+                <span class="summary-label">Summary</span>
+                <span class="muted small">Generated &amp; saved on the note</span>
+              </div>
+              <p id="summary-text"></p>
+            </div>
+
+            <textarea
+              id="note-content"
+              class="content-input"
+              maxlength="50000"
+              placeholder="Write your note here…"
+              aria-label="Note content"
+            ></textarea>
+          </div>
+
+          <div class="editor-footer">
+            <span id="title-counter" class="muted small">0 / 200 title</span>
+            <span id="content-counter" class="muted small">0 words · 0 / 50,000 chars</span>
+            <span class="muted small shortcut-hint">Ctrl+S to save</span>
+          </div>
+        </form>
+      </section>
+    </main>
+  </div>
+
+  <!-- Custom Delete Confirmation Modal -->
+  <div id="delete-modal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="delete-modal-title" hidden>
+    <div class="modal-card">
+      <h3 id="delete-modal-title">Delete this note?</h3>
+      <p id="delete-modal-desc" class="muted">This permanently deletes the note and its tag links from PostgreSQL.</p>
+      <div class="modal-actions">
+        <button id="cancel-delete-btn" class="btn btn-ghost" type="button">Cancel</button>
+        <button id="confirm-delete-btn" class="btn btn-danger" type="button">Delete note</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast Container -->
+  <div id="toast-container" class="toast-container" aria-live="polite" aria-atomic="true"></div>
+
+  <script src="/app.js" defer></script>
+</body>
+</html>
