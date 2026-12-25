@@ -162,24 +162,6 @@ curl -L "http://localhost:3000/api/v1/notes/1/export?format=pdf" \
 - **Why `DB_SSL` env toggle:** Lets the same codebase connect seamlessly to TLS-required managed hosts (Neon/Render) and non-TLS internal Docker networks (Coolify) without code changes.
 - **Why stateless JWT + `blob:` previews:** Keeps auth scalable (`{ userId }` payload only) and avoids putting JWTs in `<img src>` URL query strings.
 
-## Deployment (Docker / Coolify / Render)
-
-### Docker (local)
-```bash
-docker build -t smart-notes-api .
-docker run -p 3000:3000 --env-file .env -e NODE_ENV=development -e DATABASE_URL="postgres://postgres:YOUR_PASSWORD@host.docker.internal:5432/smart_notes" smart-notes-api
-```
-
-### Coolify (self-hosted open-source PaaS)
-1. Spin up a PostgreSQL database inside your Coolify project and copy its **internal URL**.
-2. Add a new **Application → Public Repository** pointing to `https://github.com/neelzanwar26/smart-notes-api.git` (`master`, Build Pack: `Dockerfile`, Port: `3000`, Health Check: `/health`).
-3. Set `NODE_ENV=production`, `PORT=3000`, `DATABASE_URL=<internal URL>`, **`DB_SSL=false`**, `JWT_SECRET=<64-char hex>`, `JWT_EXPIRES_IN=1h`, `CORS_ORIGIN=*` (or your domain), and `AI_PROVIDER=mock`.
-4. Deploy, then run `node src/db/migrate.js` once in the container Terminal (or configure it as a Pre-deployment Command).
-
-### Render + Neon (managed cloud)
-1. Provision a PostgreSQL database on Neon and run `npm run migrate` against its connection string.
-2. Create a Render Web Service from GitHub (Runtime: `Docker` or `Node`, Health Check: `/health`).
-3. Set the same environment variables with `DB_SSL=true` (or leave `DB_SSL` unset — SSL defaults to `true` in production).
 
 ## Future Improvements
 
