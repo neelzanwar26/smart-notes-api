@@ -2,6 +2,10 @@
   "name": "smart-notes-api",
   "version": "1.0.0",
   "description": "Smart Notes REST API built with Node.js, Express 5, and PostgreSQL",
+  "keywords": [],
+  "license": "ISC",
+  "author": "",
+  "type": "commonjs",
   "main": "src/server.js",
   "directories": {
     "doc": "docs",
@@ -13,10 +17,6 @@
     "migrate": "node src/db/migrate.js",
     "test": "jest --runInBand"
   },
-  "keywords": [],
-  "author": "",
-  "license": "ISC",
-  "type": "commonjs",
   "dependencies": {
     "bcryptjs": "^3.0.3",
     "cors": "^2.8.6",
