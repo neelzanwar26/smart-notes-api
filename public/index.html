@@ -14,7 +14,7 @@
         <div class="brand-mark" aria-hidden="true">SN</div>
         <div>
           <h1>Smart Notes</h1>
-          <p class="muted">Private notes with tags, search &amp; AI summaries</p>
+          <p class="muted">Checklists, images, Markdown, exports &amp; AI summaries</p>
         </div>
       </div>
 
@@ -28,28 +28,14 @@
       <form id="auth-form" novalidate>
         <div class="field">
           <label for="auth-email">Email</label>
-          <input
-            id="auth-email"
-            name="email"
-            type="email"
-            autocomplete="email"
-            placeholder="alice@example.com"
-            required
-          />
+          <input id="auth-email" name="email" type="email" autocomplete="email" placeholder="alice@example.com" required />
           <p id="auth-email-error" class="field-error" hidden></p>
         </div>
 
         <div class="field">
           <label for="auth-password">Password</label>
           <div class="password-wrap">
-            <input
-              id="auth-password"
-              name="password"
-              type="password"
-              autocomplete="current-password"
-              placeholder="At least 8 characters"
-              required
-            />
+            <input id="auth-password" name="password" type="password" autocomplete="current-password" placeholder="At least 8 characters" required />
             <button id="toggle-password" class="icon-btn" type="button" aria-label="Show password">Show</button>
           </div>
           <p id="auth-password-error" class="field-error" hidden></p>
@@ -88,27 +74,17 @@
     </header>
 
     <main class="workspace">
-      <!-- Sidebar: Search, Tag Filters, List, Pagination -->
+      <!-- Sidebar -->
       <aside class="sidebar">
         <div class="sidebar-controls">
           <div class="search-wrap">
-            <input
-              id="search-input"
-              type="search"
-              placeholder="Search title or content…"
-              aria-label="Search notes"
-            />
+            <input id="search-input" type="search" placeholder="Search title or content…" aria-label="Search notes" />
             <button id="clear-search-btn" class="clear-btn" type="button" aria-label="Clear search" hidden>×</button>
           </div>
 
           <div class="filter-row">
             <label for="tag-filter-input" class="sr-only">Filter by tag</label>
-            <input
-              id="tag-filter-input"
-              type="text"
-              placeholder="Filter tag…"
-              aria-label="Filter by tag"
-            />
+            <input id="tag-filter-input" type="text" placeholder="Filter tag…" aria-label="Filter by tag" />
             <select id="limit-select" aria-label="Notes per page">
               <option value="5">5 / page</option>
               <option value="10" selected>10 / page</option>
@@ -137,88 +113,164 @@
       <!-- Editor Pane -->
       <section class="editor-pane">
         <div id="editor-empty" class="editor-empty">
-          <div class="empty-icon" aria-hidden="true">📝</div>
-          <h2>Select a note or create a new one</h2>
-          <p class="muted">Notes are stored securely in PostgreSQL, scoped to your account, with transactional tags and AI summaries.</p>
-          <button id="empty-new-btn" class="btn btn-primary" type="button">Create your first note</button>
+          <div class="empty-icon" aria-hidden="true">✦</div>
+          <h2>Create something worth remembering</h2>
+          <p class="muted">Organize thoughts with Markdown, interactive checklists, pasted or dropped images, color accents, AI summaries, and PDF/Word exports.</p>
+          <button id="empty-new-btn" class="btn btn-primary" type="button">+ Create a note</button>
         </div>
 
-        <form id="note-form" class="note-editor" novalidate hidden>
+        <form id="note-form" class="note-editor" data-color="default" novalidate hidden>
+          <div class="editor-accent-bar" aria-hidden="true"></div>
+
           <div class="editor-header">
             <div class="editor-meta">
               <span id="editor-mode-badge" class="mode-badge">New note</span>
-              <span id="editor-dirty" class="dirty-dot" hidden>Unsaved changes</span>
+              <span id="editor-dirty" class="dirty-dot" hidden>Unsaved</span>
               <span id="editor-timestamps" class="muted small"></span>
             </div>
 
             <div class="editor-actions">
+              <button id="pin-btn" class="btn btn-ghost btn-sm" type="button" title="Pin note to top">Pin</button>
+
+              <div class="color-picker" role="group" aria-label="Note color accent">
+                <button class="color-dot" type="button" data-color="default" title="Default"></button>
+                <button class="color-dot" type="button" data-color="indigo" title="Indigo"></button>
+                <button class="color-dot" type="button" data-color="emerald" title="Emerald"></button>
+                <button class="color-dot" type="button" data-color="amber" title="Amber"></button>
+                <button class="color-dot" type="button" data-color="rose" title="Rose"></button>
+                <button class="color-dot" type="button" data-color="sky" title="Sky"></button>
+                <button class="color-dot" type="button" data-color="violet" title="Violet"></button>
+              </div>
+
               <button id="summarize-btn" class="btn btn-secondary btn-sm" type="button">Summarize</button>
+
+              <div class="dropdown">
+                <button id="export-menu-btn" class="btn btn-ghost btn-sm" type="button" aria-haspopup="true" aria-expanded="false">Export ▾</button>
+                <div id="export-menu" class="dropdown-menu" role="menu" hidden>
+                  <button class="dropdown-item" type="button" data-format="pdf" role="menuitem">PDF Document (.pdf)</button>
+                  <button class="dropdown-item" type="button" data-format="docx" role="menuitem">Word Document (.docx)</button>
+                  <button class="dropdown-item" type="button" data-format="md" role="menuitem">Markdown (.md)</button>
+                  <button class="dropdown-item" type="button" data-format="txt" role="menuitem">Plain Text (.txt)</button>
+                </div>
+              </div>
+
               <button id="delete-btn" class="btn btn-danger-ghost btn-sm" type="button" hidden>Delete</button>
-              <button id="save-btn" class="btn btn-primary btn-sm" type="submit">Save note</button>
+              <button id="save-btn" class="btn btn-primary btn-sm" type="submit">Save</button>
             </div>
           </div>
 
           <div id="editor-error" class="alert alert-error" role="alert" hidden></div>
 
           <div class="editor-body">
-            <input
-              id="note-title"
-              class="title-input"
-              type="text"
-              maxlength="200"
-              placeholder="Note title…"
-              aria-label="Note title"
-              required
-            />
+            <input id="note-title" class="title-input" type="text" maxlength="200" placeholder="Untitled note…" aria-label="Note title" required />
 
             <div class="tags-editor">
-              <span class="tags-label">Tags</span>
+              <span class="section-label">Tags</span>
               <div id="note-tags-list" class="tags-chips"></div>
-              <input
-                id="tag-add-input"
-                type="text"
-                maxlength="50"
-                placeholder="Add tag + Enter"
-                aria-label="Add a tag"
-              />
+              <input id="tag-add-input" type="text" maxlength="50" placeholder="Add tag + Enter" aria-label="Add a tag" />
             </div>
 
             <div id="summary-card" class="summary-card" hidden>
               <div class="summary-header">
-                <span class="summary-label">Summary</span>
-                <span class="muted small">Generated &amp; saved on the note</span>
+                <span class="summary-label">✦ Summary</span>
+                <span class="muted small">Saved in PostgreSQL</span>
               </div>
               <p id="summary-text"></p>
             </div>
 
-            <textarea
-              id="note-content"
-              class="content-input"
-              maxlength="50000"
-              placeholder="Write your note here…"
-              aria-label="Note content"
-            ></textarea>
+            <!-- Markdown Toolbar + View Mode -->
+            <div class="md-toolbar-wrap">
+              <div class="md-toolbar" role="toolbar" aria-label="Markdown formatting">
+                <button class="md-btn" type="button" data-md="bold" title="Bold (Ctrl+B)">B</button>
+                <button class="md-btn md-italic" type="button" data-md="italic" title="Italic (Ctrl+I)">I</button>
+                <button class="md-btn" type="button" data-md="heading" title="Heading">H2</button>
+                <button class="md-btn" type="button" data-md="code" title="Inline code">&lt;/&gt;</button>
+                <button class="md-btn" type="button" data-md="codeblock" title="Code block">{ }</button>
+                <button class="md-btn" type="button" data-md="list" title="Bullet list">• List</button>
+                <button class="md-btn" type="button" data-md="quote" title="Quote">❝</button>
+                <button class="md-btn" type="button" data-md="link" title="Link">Link</button>
+              </div>
+
+              <div class="view-switch" role="group" aria-label="Editor view mode">
+                <button class="view-btn active" type="button" data-view="write">Write</button>
+                <button class="view-btn" type="button" data-view="split">Split</button>
+                <button class="view-btn" type="button" data-view="preview">Preview</button>
+              </div>
+            </div>
+
+            <div id="content-stage" class="content-stage" data-view="write">
+              <textarea id="note-content" class="content-input" maxlength="50000" placeholder="Write Markdown here… Paste screenshots with Ctrl+V or drop images below." aria-label="Note content"></textarea>
+              <div id="markdown-preview" class="markdown-preview" aria-label="Markdown preview"></div>
+            </div>
+
+            <!-- Interactive Checklist Section -->
+            <div class="card-section">
+              <div class="card-section-header">
+                <span class="section-label">Checklist</span>
+                <span id="checklist-stats" class="muted small">0 / 0 done</span>
+              </div>
+
+              <div class="progress-track" aria-hidden="true">
+                <div id="checklist-progress" class="progress-fill" style="width: 0%"></div>
+              </div>
+
+              <div id="checklist-items" class="checklist-items"></div>
+
+              <div class="checklist-add-row">
+                <input id="checklist-add-input" type="text" maxlength="300" placeholder="Add a checklist item and press Enter…" aria-label="New checklist item" />
+                <button id="checklist-add-btn" class="btn btn-secondary btn-sm" type="button">Add</button>
+              </div>
+            </div>
+
+            <!-- Images Section -->
+            <div class="card-section">
+              <div class="card-section-header">
+                <span class="section-label">Images</span>
+                <div class="image-header-actions">
+                  <span id="images-count" class="muted small">0 / 10</span>
+                  <button id="import-image-btn" class="btn btn-secondary btn-sm" type="button">Import image</button>
+                  <input id="image-file-input" type="file" accept="image/png,image/jpeg,image/webp,image/gif" hidden />
+                </div>
+              </div>
+
+              <div id="image-dropzone" class="image-dropzone" tabindex="0" role="button" aria-label="Drop or click to upload image">
+                <span>Drop PNG, JPEG, WebP, or GIF here (max 5 MB), click to browse, or press Ctrl+V to paste a screenshot.</span>
+              </div>
+
+              <div id="images-grid" class="images-grid"></div>
+            </div>
           </div>
 
           <div class="editor-footer">
             <span id="title-counter" class="muted small">0 / 200 title</span>
             <span id="content-counter" class="muted small">0 words · 0 / 50,000 chars</span>
-            <span class="muted small shortcut-hint">Ctrl+S to save</span>
+            <span class="muted small shortcut-hint">Ctrl+S save · Ctrl+B bold · Ctrl+V paste image</span>
           </div>
         </form>
       </section>
     </main>
   </div>
 
-  <!-- Custom Delete Confirmation Modal -->
+  <!-- Delete Confirmation Modal -->
   <div id="delete-modal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="delete-modal-title" hidden>
     <div class="modal-card">
       <h3 id="delete-modal-title">Delete this note?</h3>
-      <p id="delete-modal-desc" class="muted">This permanently deletes the note and its tag links from PostgreSQL.</p>
+      <p id="delete-modal-desc" class="muted">This permanently deletes the note, tags, checklist items, and attached images.</p>
       <div class="modal-actions">
         <button id="cancel-delete-btn" class="btn btn-ghost" type="button">Cancel</button>
         <button id="confirm-delete-btn" class="btn btn-danger" type="button">Delete note</button>
       </div>
+    </div>
+  </div>
+
+  <!-- Image Lightbox Modal -->
+  <div id="lightbox-modal" class="modal-backdrop" role="dialog" aria-modal="true" aria-label="Image preview" hidden>
+    <div class="lightbox-card">
+      <div class="lightbox-header">
+        <span id="lightbox-caption" class="small"></span>
+        <button id="lightbox-close-btn" class="btn btn-ghost btn-sm" type="button">Close</button>
+      </div>
+      <img id="lightbox-img" alt="Attached note image preview" />
     </div>
   </div>
 

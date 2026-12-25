@@ -24,7 +24,16 @@ if (env.nodeEnv === 'production') {
   app.set('trust proxy', 1);
 }
 
-app.use(helmet());
+// Allow blob: URLs in img-src so authenticated image previews fetched via Bearer token can render safely
+app.use(
+  helmet({
+    contentSecurityPolicy: {
+      directives: {
+        imgSrc: ["'self'", 'data:', 'blob:'],
+      },
+    },
+  }),
+);
 app.use(cors({ origin: parseCorsOrigin(env.corsOrigin) }));
 
 // Skip HTTP request logs during automated tests to keep Jest output clean.

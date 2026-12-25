@@ -11,7 +11,7 @@ async function prepareDatabase() {
 
 async function resetDatabase() {
   // TRUNCATE ... RESTART IDENTITY CASCADE clears all rows and resets IDs between tests cleanly
-  await pool.query('TRUNCATE TABLE note_tags, notes, tags, users RESTART IDENTITY CASCADE');
+  await pool.query('TRUNCATE TABLE note_images, checklist_items, note_tags, notes, tags, users RESTART IDENTITY CASCADE');
 }
 
 async function closeDatabase() {

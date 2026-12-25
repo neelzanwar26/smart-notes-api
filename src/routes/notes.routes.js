@@ -2,8 +2,11 @@ const express = require('express');
 const notesController = require('../controllers/notes.controller');
 const requireAuth = require('../middleware/requireAuth');
 const validate = require('../middleware/validate');
+const uploadSingleImage = require('../middleware/uploadImage');
 const {
   noteIdParamSchema,
+  imageIdParamSchema,
+  exportQuerySchema,
   listNotesQuerySchema,
   createNoteSchema,
   updateNoteSchema,
@@ -24,6 +27,20 @@ router.patch(
   notesController.update,
 );
 router.post('/:id/summarize', validate(noteIdParamSchema, 'params'), notesController.summarize);
+router.get(
+  '/:id/export',
+  validate(noteIdParamSchema, 'params'),
+  validate(exportQuerySchema, 'query'),
+  notesController.exportNote,
+);
+router.post(
+  '/:id/images',
+  validate(noteIdParamSchema, 'params'),
+  uploadSingleImage,
+  notesController.uploadImage,
+);
+router.get('/:id/images/:imageId', validate(imageIdParamSchema, 'params'), notesController.getImage);
+router.delete('/:id/images/:imageId', validate(imageIdParamSchema, 'params'), notesController.deleteImage);
 router.delete('/:id', validate(noteIdParamSchema, 'params'), notesController.remove);
 
 module.exports = router;

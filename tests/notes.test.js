@@ -231,4 +231,193 @@ describe('Notes API', () => {
 
     expect(getRes.body.data.summary).toBe('Express 5 forwards async errors automatically.');
   });
+
+  it('supports checklists, pinning, and color accents with pinned-first sorting', async () => {
+    const olderRes = await request(app)
+      .post('/api/v1/notes')
+      .set('Authorization', `Bearer ${tokenA}`)
+      .send({
+        title: 'Checklist Note',
+        content: 'Sprint tasks',
+        color: 'emerald',
+        is_pinned: true,
+        checklist: [
+          { text: 'Write migration', is_checked: true },
+          { text: 'Add tests', is_checked: false },
+        ],
+      });
+
+    await request(app)
+      .post('/api/v1/notes')
+      .set('Authorization', `Bearer ${tokenA}`)
+      .send({ title: 'Newer Unpinned', content: 'Regular note' });
+
+    expect(olderRes.status).toBe(201);
+    expect(olderRes.body.data.is_pinned).toBe(true);
+    expect(olderRes.body.data.color).toBe('emerald');
+    expect(olderRes.body.data.checklist).toHaveLength(2);
+    expect(olderRes.body.data.checklist[0]).toMatchObject({ text: 'Write migration', is_checked: true, position: 0 });
+    expect(olderRes.body.data.checklist[1]).toMatchObject({ text: 'Add tests', is_checked: false, position: 1 });
+
+    // Pinned note stays first even though a newer unpinned note was created after it
+    const listRes = await request(app)
+      .get('/api/v1/notes')
+      .set('Authorization', `Bearer ${tokenA}`);
+
+    expect(listRes.body.data[0].title).toBe('Checklist Note');
+    expect(listRes.body.data[1].title).toBe('Newer Unpinned');
+
+    // Updating checklist replaces it atomically
+    const noteId = olderRes.body.data.id;
+    const patchRes = await request(app)
+      .patch(`/api/v1/notes/${noteId}`)
+      .set('Authorization', `Bearer ${tokenA}`)
+      .send({
+        checklist: [{ text: 'Add tests', is_checked: true }],
+      });
+
+    expect(patchRes.status).toBe(200);
+    expect(patchRes.body.data.checklist).toHaveLength(1);
+    expect(patchRes.body.data.checklist[0]).toMatchObject({ text: 'Add tests', is_checked: true });
+  });
+
+  it('uploads, fetches, protects, and deletes images in PostgreSQL BYTEA', async () => {
+    const createRes = await request(app)
+      .post('/api/v1/notes')
+      .set('Authorization', `Bearer ${tokenA}`)
+      .send({ title: 'Image Note', content: 'Has a PNG attachment' });
+
+    const noteId = createRes.body.data.id;
+
+    // Minimal valid 1x1 PNG buffer
+    const validPng = Buffer.from(
+      'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=',
+      'base64',
+    );
+
+    // Reject spoofed file claiming to be image/png with non-PNG bytes
+    const fakeRes = await request(app)
+      .post(`/api/v1/notes/${noteId}/images`)
+      .set('Authorization', `Bearer ${tokenA}`)
+      .attach('image', Buffer.from('not really a png file at all'), {
+        filename: 'fake.png',
+        contentType: 'image/png',
+      });
+
+    expect(fakeRes.status).toBe(400);
+    expect(fakeRes.body.error.code).toBe('INVALID_IMAGE');
+
+    // Upload valid PNG
+    const uploadRes = await request(app)
+      .post(`/api/v1/notes/${noteId}/images`)
+      .set('Authorization', `Bearer ${tokenA}`)
+      .attach('image', validPng, {
+        filename: 'dot.png',
+        contentType: 'image/png',
+      });
+
+    expect(uploadRes.status).toBe(201);
+    const imageId = uploadRes.body.data.id;
+    expect(uploadRes.body.data.filename).toBe('dot.png');
+    expect(uploadRes.body.data.mime_type).toBe('image/png');
+    expect(uploadRes.body.data.data).toBeUndefined();
+
+    // User A can fetch raw binary image
+    const fetchRes = await request(app)
+      .get(`/api/v1/notes/${noteId}/images/${imageId}`)
+      .set('Authorization', `Bearer ${tokenA}`);
+
+    expect(fetchRes.status).toBe(200);
+    expect(fetchRes.headers['content-type']).toBe('image/png');
+
+    // User B gets 404 on User A's image
+    const otherFetchRes = await request(app)
+      .get(`/api/v1/notes/${noteId}/images/${imageId}`)
+      .set('Authorization', `Bearer ${tokenB}`);
+    expect(otherFetchRes.status).toBe(404);
+
+    // Delete image
+    const delRes = await request(app)
+      .delete(`/api/v1/notes/${noteId}/images/${imageId}`)
+      .set('Authorization', `Bearer ${tokenA}`);
+    expect(delRes.status).toBe(204);
+  });
+
+  it('exports notes to PDF, DOCX, Markdown, and plain text and blocks other users', async () => {
+    const createRes = await request(app)
+      .post('/api/v1/notes')
+      .set('Authorization', `Bearer ${tokenA}`)
+      .send({
+        title: 'Release Checklist',
+        content: 'Ship the Smart Notes v2 release.',
+        tags: ['release', 'docs'],
+        color: 'indigo',
+        checklist: [
+          { text: 'Verify tests', is_checked: true },
+          { text: 'Deploy app', is_checked: false },
+        ],
+      });
+
+    const noteId = createRes.body.data.id;
+
+    // Upload a PNG so binary embedding in PDF and DOCX is also exercised
+    const validPng = Buffer.from(
+      'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=',
+      'base64',
+    );
+    await request(app)
+      .post(`/api/v1/notes/${noteId}/images`)
+      .set('Authorization', `Bearer ${tokenA}`)
+      .attach('image', validPng, { filename: 'pixel.png', contentType: 'image/png' });
+
+    const parseBinary = (res, callback) => {
+      const chunks = [];
+      res.on('data', (chunk) => chunks.push(chunk));
+      res.on('end', () => callback(null, Buffer.concat(chunks)));
+    };
+
+    const pdfRes = await request(app)
+      .get(`/api/v1/notes/${noteId}/export?format=pdf`)
+      .set('Authorization', `Bearer ${tokenA}`)
+      .buffer(true)
+      .parse(parseBinary);
+    expect(pdfRes.status).toBe(200);
+    expect(pdfRes.headers['content-type']).toBe('application/pdf');
+    expect(pdfRes.body.subarray(0, 5).toString('ascii')).toBe('%PDF-');
+
+    const docxRes = await request(app)
+      .get(`/api/v1/notes/${noteId}/export?format=docx`)
+      .set('Authorization', `Bearer ${tokenA}`)
+      .buffer(true)
+      .parse(parseBinary);
+    expect(docxRes.status).toBe(200);
+    expect(docxRes.headers['content-type']).toBe(
+      'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+    );
+    // OOXML .docx files are ZIP archives beginning with "PK"
+    expect(docxRes.body.subarray(0, 2).toString('ascii')).toBe('PK');
+
+    const mdRes = await request(app)
+      .get(`/api/v1/notes/${noteId}/export?format=md`)
+      .set('Authorization', `Bearer ${tokenA}`);
+    expect(mdRes.status).toBe(200);
+    expect(mdRes.text).toContain('# Release Checklist');
+    expect(mdRes.text).toContain('- [x] Verify tests');
+
+    const txtRes = await request(app)
+      .get(`/api/v1/notes/${noteId}/export?format=txt`)
+      .set('Authorization', `Bearer ${tokenA}`);
+    expect(txtRes.status).toBe(200);
+    expect(txtRes.text).toContain('Release Checklist');
+
+    const badFormatRes = await request(app)
+      .get(`/api/v1/notes/${noteId}/export?format=exe`)
+      .set('Authorization', `Bearer ${tokenA}`);
+    expect(badFormatRes.status).toBe(400);
+
+    const otherUserExportRes = await request(app)
+      .get(`/api/v1/notes/${noteId}/export?format=pdf`)
+      .set('Authorization', `Bearer ${tokenB}`);
+    expect(otherUserExportRes.status).toBe(404);
+  });
 });

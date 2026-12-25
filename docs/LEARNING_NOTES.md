@@ -237,3 +237,15 @@ One note can have many tags, and one tag can belong to many notes—a **many-to-
 
 3. **Why does Render's free tier sometimes take ~30–60 seconds to answer the first request?**
    - Free web services spin down when idle and cold-start on the next request. Opening `/health` a few minutes before a demo or interview warms the service up.
+
+---
+
+## Upgrade: Checklists, Images, Exports & Modern UI
+
+### What was built and why
+- **Database migration (`002_rich_notes.sql`):** Added `is_pinned` and `color` columns on `notes`, a `checklist_items` table (`ON DELETE CASCADE`), and a `note_images` table storing uploaded images as `BYTEA` in PostgreSQL so attachments survive stateless Docker/cloud restarts.
+- **Safe image uploads (`src/middleware/uploadImage.js`, `src/services/notes.service.js`):** Uses `multer` in memory (5 MB cap, MIME allowlist) plus **magic-byte verification** (checking real PNG/JPEG/GIF/WebP file signatures so renamed executables are rejected). Images are served with `X-Content-Type-Options: nosniff` and fetched via `Authorization: Bearer` + `blob:` URLs (with `img-src 'self' data: blob:` in `helmet` CSP) so JWTs are never placed in URL query strings.
+- **Correlated subqueries (`src/repositories/notes.repository.js`):** Loads `checklist` and `images` metadata via `json_agg` subqueries so joining `note_tags` never multiplies rows, and never returns `note_images.data` (`BYTEA`) inside list/detail JSON payloads.
+- **Exports (`src/services/export.service.js`):** Generates real `.pdf` (`pdfkit` with vector checkboxes and embedded PNG/JPEG), `.docx` (`docx` OOXML with embedded PNG/JPEG/GIF), `.md`, and `.txt` files with sanitized `Content-Disposition` filenames.
+- **Modern UI (`public/`):** Added pin/unpin (pinned-first sorting), 7 color accents, interactive checklist with animated progress bar and reordering, Markdown formatting toolbar + XSS-safe DOM live preview (`Write` / `Split` / `Preview`), drag-and-drop & `Ctrl+V` clipboard image import with lightbox preview, and an export dropdown menu.
+- **Jest + ESM (`package.json`):** Updated `npm test` to invoke Jest with Node's `--experimental-vm-modules` flag because `pdfkit`'s `fontkit` dependency ships ESM.
