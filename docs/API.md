@@ -122,11 +122,26 @@ All `/api/v1/notes` routes require a valid Bearer token. Users can only read, mo
   "title": "Postgres Notes",
   "content": "Parameterized queries prevent SQL injection.",
   "summary": null,
+  "is_pinned": false,
+  "color": "indigo",
   "created_at": "2026-12-23T12:00:00.000Z",
   "updated_at": "2026-12-23T12:00:00.000Z",
-  "tags": ["backend", "postgres"]
+  "tags": ["backend", "postgres"],
+  "checklist": [
+    { "id": 1, "text": "Write tests", "is_checked": true, "position": 0 }
+  ],
+  "images": [
+    {
+      "id": 1,
+      "filename": "diagram.png",
+      "mime_type": "image/png",
+      "size_bytes": 12480,
+      "created_at": "2026-12-25T08:50:00.000Z"
+    }
+  ]
 }
 ```
+*(Binary `BYTEA` image data is never included in JSON responses; fetch it via `GET /api/v1/notes/:id/images/:imageId`.)*
 
 ### `GET /api/v1/notes`
 - **Auth:** Bearer token required
@@ -225,4 +240,60 @@ curl -X DELETE http://localhost:3000/api/v1/notes/1 \
 ```bash
 curl -X POST http://localhost:3000/api/v1/notes/1/summarize \
   -H "Authorization: Bearer <token>"
+```
+
+---
+
+## Images
+
+Images are stored in PostgreSQL (`note_images.data` as `BYTEA`), capped at **5 MB per image** and **10 images per note**. Only PNG, JPEG, WebP, and GIF files passing both MIME and magic-byte validation are accepted.
+
+### `POST /api/v1/notes/:id/images`
+- **Auth:** Bearer token required
+- **Body:** `multipart/form-data` with file field `image`
+- **Responses:**
+  - `201`: `{ "data": { "id", "filename", "mime_type", "size_bytes", "created_at" } }`
+  - `400`: `VALIDATION_ERROR`, `INVALID_FILE_TYPE`, `INVALID_IMAGE`, `IMAGE_LIMIT_REACHED`
+  - `401`: `UNAUTHORIZED`
+  - `404`: `NOT_FOUND`
+  - `413`: `PAYLOAD_TOO_LARGE`
+
+```bash
+curl -X POST http://localhost:3000/api/v1/notes/1/images \
+  -H "Authorization: Bearer <token>" \
+  -F "image=@diagram.png"
+```
+
+### `GET /api/v1/notes/:id/images/:imageId`
+- **Auth:** Bearer token required
+- **Responses:**
+  - `200`: Raw binary image bytes (`Content-Type` matches image MIME, `X-Content-Type-Options: nosniff`)
+  - `401`: `UNAUTHORIZED`
+  - `404`: `NOT_FOUND`
+
+### `DELETE /api/v1/notes/:id/images/:imageId`
+- **Auth:** Bearer token required
+- **Responses:**
+  - `204`: Empty body
+  - `401`: `UNAUTHORIZED`
+  - `404`: `NOT_FOUND`
+
+---
+
+## Export
+
+### `GET /api/v1/notes/:id/export`
+- **Auth:** Bearer token required
+- **Query parameters:**
+  - `format`: `pdf` (default), `docx`, `md`, or `txt`
+- **Responses:**
+  - `200`: Binary or text file download with sanitized `Content-Disposition: attachment; filename="..."`
+  - `400`: `VALIDATION_ERROR`
+  - `401`: `UNAUTHORIZED`
+  - `404`: `NOT_FOUND`
+
+```bash
+curl -L "http://localhost:3000/api/v1/notes/1/export?format=pdf" \
+  -H "Authorization: Bearer <token>" \
+  -o note.pdf
 ```
