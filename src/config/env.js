@@ -22,6 +22,20 @@ function parsePort(rawPort) {
   return port;
 }
 
+function parseOptionalBoolean(rawValue, fallback) {
+  if (rawValue === undefined || rawValue.trim() === '') {
+    return fallback;
+  }
+  const normalized = rawValue.trim().toLowerCase();
+  if (normalized === 'true') {
+    return true;
+  }
+  if (normalized === 'false') {
+    return false;
+  }
+  throw new Error(`Invalid DB_SSL value: "${rawValue}". Expected "true" or "false".`);
+}
+
 const nodeEnv = (process.env.NODE_ENV || 'development').trim();
 if (!VALID_NODE_ENVS.includes(nodeEnv)) {
   throw new Error(`Invalid NODE_ENV: "${nodeEnv}". Expected one of: ${VALID_NODE_ENVS.join(', ')}.`);
@@ -49,6 +63,8 @@ const env = {
   nodeEnv,
   port: parsePort(process.env.PORT || '3000'),
   databaseUrl,
+  // Default to SSL in production for managed hosts (Neon/Render); set DB_SSL=false for internal Docker Postgres (e.g. Coolify)
+  dbSsl: parseOptionalBoolean(process.env.DB_SSL, nodeEnv === 'production'),
   jwtSecret: requireEnv('JWT_SECRET'),
   jwtExpiresIn: (process.env.JWT_EXPIRES_IN || '1h').trim(),
   corsOrigin: (process.env.CORS_ORIGIN || '*').trim(),

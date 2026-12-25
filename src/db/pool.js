@@ -5,8 +5,8 @@ const poolConfig = {
   connectionString: env.databaseUrl,
 };
 
-// Managed cloud Postgres hosts (like Neon/Render) require TLS in production
-if (env.nodeEnv === 'production') {
+// Managed cloud Postgres hosts (like Neon/Render) require TLS; set DB_SSL=false for internal Docker Postgres (Coolify)
+if (env.dbSsl) {
   poolConfig.ssl = { rejectUnauthorized: false };
 }
 
